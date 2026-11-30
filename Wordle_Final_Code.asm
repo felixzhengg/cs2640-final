@@ -155,6 +155,8 @@ invalidReplay: .asciiz "\nPlease enter 1 or 2.\n"
 
 byeText: .asciiz "\nThanks for playing!\n"
 
+# Buffer used to safely read menu selections
+menuInput: .space 32
 
 # FELIX: WORD DICTIONARY
 
@@ -223,9 +225,8 @@ main_menu: # display options and read a selection
     la $a0, menuText 
     syscall
 
-    # read menu choice
-    li $v0, 5 
-    syscall 
+    # Safely read menu choice
+    jal read_menu_choice
 
     # branch depending on what choice the user picked
     beq $v0, 1, start_game 
@@ -326,8 +327,7 @@ replay_prompt: # ask player to restart or return to menu
     la $a0, replayText 
     syscall 
 
-    li $v0, 5 
-    syscall 
+    jal read_menu_choice
 
     beq $v0, 1, start_game  
     beq $v0, 2, main_menu   
@@ -440,4 +440,39 @@ invalid_guess: # show error and retry without using an attempt
 # wrapper so the macro can be called with jal
 check_guess: # Jesston computes feedback and win result
     compareGuess($s3, guess)
+    jr $ra
+
+# reads a one-digit menu choice without crashing on letters
+read_menu_choice:
+    # read input as a string
+    li $v0, 8
+    la $a0, menuInput
+    li $a1, 32
+    syscall
+
+    # load the first two characters
+    la $t0, menuInput
+    lb $t1, 0($t0)
+    lb $t2, 1($t0)
+
+    # valid choice must contain exactly one character
+    li $t3, 10
+    beq $t2, $t3, validate_menu_digit
+    beq $t2, $zero, validate_menu_digit
+    j invalid_menu_input
+
+validate_menu_digit:
+    # first character must be between '0' and '9'
+    li $t3, '0'
+    blt $t1, $t3, invalid_menu_input
+
+    li $t3, '9'
+    bgt $t1, $t3, invalid_menu_input
+
+    # convert ASCII digit into an integer
+    addiu $v0, $t1, -48
+    jr $ra
+
+invalid_menu_input:
+    li $v0, -1
     jr $ra
