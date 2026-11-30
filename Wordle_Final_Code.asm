@@ -1,30 +1,17 @@
-
 # CS 2640 - Wordle Final Project
 # Spencer Davis, Felix Zheng, Aniket Subramanian, Jesston Li
-# All code combined version
 #
 # Spencer: UI, menu, game flow, attempts, win/loss, replay
 # Felix: Dictionary and random word selection
 # Aniket: Guess input and length validation
 # Jesston: Guess comparison, letter feedback, win detection
 #
-# INTEGRATION:
-# select_word: puts selected word address in $s3
-# get_guess: reads valid guess into 'guess' buffer
-# check_guess: returns $v0 = 1 if won, 0 otherwise
-# $s0: Spencer's attempt counter
 
 
-# ==================================================
-# PART 4 - JESSTON: GUESS COMPARISON MACRO
-# Original green/yellow algorithm preserved
-#
-# INTEGRATION CHANGE:
-# Use move for secret word because $s3 already contains the address selected by Felix.
-# ==================================================
+# GUESS COMPARISON MACRO
 
-# Part 4 - Guess Comparison and Feedback; Jesston
-# Macro (guess comparison & feedback)
+
+# Guess Comparison and Feedback; Jesston
 # $v0 = 1 means you won, 0 otherwise
 # INTEGRATION: %secretWord is a register holding an address, not a named label
 .macro compareGuess(%secretWord, %guessWord) #define reusable comparison code; MARS expands at each call
@@ -38,7 +25,7 @@
     # number of greens with 0
     li $t9, 0 # starts the count of correctly positioned letters at zero
 
-#exact/correct matches marked with "G" for green
+# exact/correct matches marked with "G" for green
 greenLoop:# first pass through the secret and guessed letters
     beq $t0, 5, yellowStart # after five letters, start misplaced-letter pass
 
@@ -76,7 +63,7 @@ saveSlot: # saves the feedback symbol and matching-slot status
     j greenLoop # repeat first-pass checking for next letter
 
     # second pass: misplaced letters = Y
-#correct but misplaced letters are marked as "Y" representing yellow
+# correct but misplaced letters are marked as "Y" representing yellow
 # i = 0 again
 yellowStart: # sets up the second pass for the misplaced letters
     # i = 0
@@ -365,59 +352,53 @@ game_won: # handle success and offer replay
     j replay_prompt # jump to replay_prompt
 
 game_lost: # handle loss, display answer, offer replay
-    li $v0, 4 # print-string syscall
-    la $a0, loseText # address of loseText in print-string arg
-    syscall # print-string syscall via $a0
+    li $v0, 4 
+    la $a0, loseText 
+    syscall 
 
-    # UI CHANGE: Reveal secret word after losing
-    li $v0, 4 # print-string syscall
-    la $a0, answerText # address of answerText in print-string arg
-    syscall # print-string syscall via $a0
+    # Reveal secret word after losing
+    li $v0, 4 
+    la $a0, answerText 
+    syscall 
 
     li $v0, 4 # print-string syscall
-    move $a0, $s3 # give print-string selected secret word address
-    syscall # print-string syscall via $a0
+    move $a0, $s3 
+    syscall 
 
-    # UI CHANGE: Add newline after secret word
-    li $v0, 4 # print-string syscall
-    la $a0, feedbackNewline # put address of feedbackNewline in print-string arg
-    syscall # print-string syscall via $a0
+    # Add newline after secret word
+    li $v0, 4 
+    la $a0, feedbackNewline 
+    syscall 
 
 replay_prompt: # ask player to restart or return to menu
+    li $v0, 4 
+    la $a0, replayText 
+    syscall 
+
+    li $v0, 5 
+    syscall 
+
+    beq $v0, 1, start_game  
+    beq $v0, 2, main_menu   
+
     li $v0, 4 # print-string syscall
-    la $a0, replayText # put address of replayText in print-string arg
-    syscall # print-string syscall via $a0
-
-    li $v0, 5 # read-integer syscall
-    syscall # read int from input, result to $v0
-
-    beq $v0, 1, start_game  # branch when compared values are equal
-    beq $v0, 2, main_menu   # ^
-
-    li $v0, 4 # print-string syscall
-    la $a0, invalidReplay # put address of invalidReplay in print-string argument
-    syscall # print-string syscall via $a0
-    j replay_prompt # jump to replay_prompt
+    la $a0, invalidReplay 
+    syscall 
+    j replay_prompt 
 
 exit: # terminate program
-    li $v0, 4 # print-string syscall
-    la $a0, byeText # put address of byeText in print-string arg
-    syscall # print-string syscall via $a0
+    li $v0, 4 
+    la $a0, byeText 
+    syscall 
 
-    li $v0, 10 # exit syscall
-    syscall # exit program
+    # exit syscall
+    li $v0, 10 
+    syscall 
 
+# FELIX: DICTIONARY AND WORD SELECTION
 
-# ==================================================
-# PART 2 - FELIX: DICTIONARY AND WORD SELECTION
-#
-# Original selection algorithm unchanged.
-# Selected word address stored in $s3.
-# ==================================================
-
-#FELIX: Original procedure comments retained
 #Generate random number from 0 through 4
-select_word: # Felix selects one of five dictionary entries
+select_word: 
     # Random number from 0 to 4
     li $v0, 42 # bounded random-integer syscall
     li $a0, 0 # set first syscall or procedure argument
@@ -425,95 +406,91 @@ select_word: # Felix selects one of five dictionary entries
     syscall # generate random index into dictionary
 
     # Convert index to byte offset; convert word number into byte offset
-    sll $t0, $a0, 2 # multiple word index by four to obtain byte offset
+    sll $t0, $a0, 2 # multiply word index by four to obtain byte offset
 
     # Load selected word address; find selected word's address in word_list
-    la $t1, word_list # point to array of secret-word addresses
-    add $t1, $t1, $t0 # add the two source registers to calculate the address or value
+    la $t1, word_list 
+    add $t1, $t1, $t0 
     # store  selected word's address in $s3
-    lw $s3, 0($t1) # read 32-bit word from calculated memory address
+    lw $s3, 0($t1) 
 
     # return to start_game
-    jr $ra # return to caller using address in $ra
+    jr $ra 
 
+# ANIKET: GUESS INPUT AND VALIDATION
 
-# ==================================================
-# PART 3 - ANIKET: GUESS INPUT AND VALIDATION
-#
-# INTEGRATION CHANGES:
-# Renamed original main to get_guess.
-# Renamed length check to check_length.
-# Removed hardcoded "spawn" comparison.
-# Return with jr $ra instead of exiting.
-# Added null-byte check and length-limit fix.
-# ==================================================
-
-# ANIKET: Original input-validation notes retained below
 # Part 3 - Guess validation; Aniket
 get_guess: # Aniket receives valid five-character guess
 read_guess: # re-prompt if previous input was invalid
     # Prompt player
-    li $v0, 4 # print-string syscall
-    la $a0, prompt # put address of prompt in print-string arg
-    syscall # print-string syscall via $a0
+    li $v0, 4 
+    la $a0, prompt 
+    syscall 
 
     # Read input string
-    li $v0, 8 # read-string syscall
-    la $a0, guess # put address of guess in print-string arg
-    li $a1, 32 # set second arg (string legnth/random upper bound)
-    syscall # read user's input string into guess buffer
+    li $v0, 8 
+    la $a0, guess 
+    li $a1, 32 
+    syscall 
 
     # Count input characters; count letters in a guess
     la $t0, guess # load start address of input buffer
-    li $t1, 0 # initialize number of characters read
+    li $t1, 0 
 
 count_guess: # count input bytes until newline or null terminator
     lb $t2, 0($t0) # read one byte from memory into a register
 
     # Stop counting at newline or null
-    beq $t2, 10, check_length # branch when compared values are equal
-    beq $t2, $zero, check_length # ^
+    beq $t2, 10, check_length 
+    beq $t2, $zero, check_length 
 
     # Reject sixth character
     bge $t1, 5, invalid_guess # branch when first value >= second value
 
     addi $t0, $t0, 1 # advance to next input or feedback character
     addi $t1, $t1, 1 # increase counted input length by one
-    j count_guess # jump to count_guess
+    j count_guess 
 
 #Original check_guess label renamed to check_length for integration
 # when enter is typed, finish counting
 #t3 is five, the supposed length of input
-check_length: # confirm guess has exaclty five characters
-    # Must contain exactly 5 characters
-    li $t3, 5 # set required guess length
-    bne $t1, $t3, invalid_guess # branch when compared values differ
+check_length:
+    # must contain exactly five characters
+    li  $t3, 5
+    bne $t1, $t3, invalid_guess
 
-    # Valid guess: return to main game
-    jr $ra # return to caller using address in $ra
+    # check that every character is a lowercase letter
+    la  $t0, guess
+    li  $t1, 0
 
-# original invalid label renamed to invalid_guess to avoid conflict
+validate_letters:
+    beq $t1, 5, valid_guess
+
+    lb  $t2, 0($t0)
+
+    li  $t3, 'a'
+    blt $t2, $t3, invalid_guess
+
+    li  $t3, 'z'
+    bgt $t2, $t3, invalid_guess
+
+    addi $t0, $t0, 1
+    addi $t1, $t1, 1
+    j validate_letters
+
+valid_guess:
+    jr $ra
+
 invalid_guess: # show error and retry without using an attempt
-    li $v0, 4 # print-string syscall
-    la $a0, error # put address of error in print-strign arg
-    syscall # print-string syscall via $a0
+    li $v0, 4 
+    la $a0, error 
+    syscall 
 
     # Try again without consuming attempt
-    j read_guess # jump to read_guess
+    j read_guess 
 
-
-# ==================================================
-# PART 4 - JESSTON: COMPARISON PROCEDURE
-#
-# INTEGRATION CHANGES:
-# Uses $s3 from Felix instead of secretWord label.
-# Uses guess buffer from Aniket.
-# Calls Jesston's original comparison macro.
-# Returns win result to Spencer in $v0.
-# ==================================================
 
 # Jesston original check_guess invokes compareGuess macro
-#Integration: pass $s3 (Felix) and guess (Aniket)
 check_guess: # Jesston computes feedback and win result
     compareGuess($s3, guess) # expand Jesston's comparison macro with selected word and input buffer
     jr $ra # return to caller using address in $ra
