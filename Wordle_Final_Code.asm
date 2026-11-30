@@ -1,11 +1,10 @@
 # CS 2640 - Wordle Final Project
 # Spencer Davis, Felix Zheng, Aniket Subramanian, Jesston Li
-#
+
 # Spencer: UI, menu, game flow, attempts, win/loss, replay
 # Felix: Dictionary and random word selection
 # Aniket: Guess input and length validation
 # Jesston: Guess comparison, letter feedback, win detection
-#
 
 
 # GUESS COMPARISON MACRO
@@ -13,9 +12,8 @@
 
 # Guess Comparison and Feedback; Jesston
 # $v0 = 1 means you won, 0 otherwise
-# INTEGRATION: %secretWord is a register holding an address, not a named label
-.macro compareGuess(%secretWord, %guessWord) #define reusable comparison code; MARS expands at each call
-    move $a0, %secretWord #copies Felix's selected secret-word into the argument register $a0
+.macro compareGuess(%secretWord, %guessWord) 
+    move $a0, %secretWord # copies Felix's selected secret-word into the argument register $a0
     la $a1, %guessWord # loads the address of Aniket's guess buffer into $a1
     la $a2, feedbackStr # loads the output buffer used for the five feedback symbols
     la $a3, usedSlots # load the five-byte array marking secret letters already matched
@@ -26,7 +24,7 @@
     li $t9, 0 # starts the count of correctly positioned letters at zero
 
 # exact/correct matches marked with "G" for green
-greenLoop:# first pass through the secret and guessed letters
+greenLoop: # first pass through the secret and guessed letters
     beq $t0, 5, yellowStart # after five letters, start misplaced-letter pass
 
     add $t1, $a0, $t0 # calculate address of secret-word character at index i
@@ -85,7 +83,7 @@ yellowOuter:#visit each guessed letter that is not marked green
     # x = 0, represents the index for the secret word
     li $t4, 0 # start searching the secret word at index zero
 
-yellowInner:    #find remianing matching letter in the secret word
+yellowInner:    #find remaining matching letters in the secret word
     beq $t4, 5, finalOuter # no remaining matching secret letter is found
 
     add $t5, $a3, $t4 # address a used-slot marked in the secret word
@@ -120,11 +118,10 @@ finalizeComparison: # print five feedback symbols, compute win condition
     # null terminate feedback; stops the print right after printing the feedback string by adding null
     sb $zero, 5($a2) # terminate the five character feedback string
 
-    # INTEGRATION CHANGE: Print feedback label and result separately
-    li $v0, 4 # select print-string syscall
-    # prints feedback text and string
-    la $a0, feedbackText # use the label describing the feedback
-    syscall # run print-string syscall using $a0
+    # Print the feedback result
+    li $v0, 4 
+    la $a0, feedbackText 
+    syscall 
 
     li $v0, 4 # select print-string syscall
     la $a0, feedbackStr # print newline after feedback
@@ -139,10 +136,6 @@ finalizeComparison: # print five feedback symbols, compute win condition
     seq $v0, $t9, 5 # return 1 when all five slots are green, otherwise 0
 .end_macro # finish the reusable comparison macro
 
-# ==================================================
-# SHARED DATA SECTION
-# Data from all four contributors
-# ==================================================
 
 .data # begin data segment with strings and arrays
 
@@ -168,9 +161,9 @@ attemptText: .asciiz "\nAttempt " # store text for attemptText
 
 ofSix: .asciiz " of 6\n" # store text for ofSix
 
-winText: .asciiz "\nYou guessed the word! You win!\n" # store text for winText
+winText: .asciiz "\nYou guessed the word! You win!\n" 
 
-loseText: .asciiz "\nNo attempts left. Game over!\n" # Store text for loseText
+loseText: .asciiz "\nNo attempts left. Game over!\n" 
 
 # UI CHANGE: Answer reveal message
 answerText: .asciiz "The secret word was: " # store text for answerText
@@ -188,168 +181,147 @@ byeText: .asciiz "\nThanks for playing!\n" # store text for byeText
 #FELIX: Original dictionary notes preserved from dictionary_word_selection.asm
 # Part 2: Dictionary & Word Selection; Felix
 
-word1: .asciiz "spawn" # store text for word(1,2,3,4,5)
+# store text for word(1,2,3,4,5)
+word1: .asciiz "spawn" 
 word2: .asciiz "apple"
 word3: .asciiz "table"
 word4: .asciiz "house"
 word5: .asciiz "chair"
+word6: .asciiz "grape"
+word7: .asciiz "plant"
+word8: .asciiz "water"
+word9: .asciiz "stone"
+word10: .asciiz "bread"
+word11: .asciiz "light"
+word12: .asciiz "dream"
+word13: .asciiz "cloud"
+word14: .asciiz "smile"
+word15: .asciiz "tiger"
+word16: .asciiz "river"
+word17: .asciiz "music"
+word18: .asciiz "beach"
+word19: .asciiz "green"
+word20: .asciiz "flame"
+word21: .asciiz "clock"
+word22: .asciiz "earth"
+word23: .asciiz "storm"
+word24: .asciiz "brush"
+word25: .asciiz "train"
 
 # align word_list for word_addressed instructions
 .align 2 # align the word pointer array to a four-byte boundary
-# array which contains the addresses of the words
-word_list: .word word1, word2, word3, word4, word5 
-# store the addresses of the available secret words as 32-bit values
+# array with addresses of the words
+word_list: .word word1, word2, word3, word4, word5, word6, word7, word8, word9, word10, word11, word12, word13, word14, word15, word16, word17, word18, word19, word20, word21, word22, word23, word24, word25
 
-
-# PART 3 - ANIKET: GUESS INPUT
-# ANIKET - ORIGINAL STANDALONE NOTES
-# original validator included hardcoded-word comparison, removed during integration as
-# Jesston supplied the complete feedback algorithm, essentially giving a space of 8 bytes
-# this is the reason why MIPS gives inputs like 112, 97, 15 etc, the 10 is th eenter key
-# and 0 is just at the end, i had 8 to test for 6 letters, but this allows for checking
-# how many bytes the user inputs
-# INTEGRATION NOTE: this current guess buffer is 32 bytes, not 8
-#Longer than 5 letters
-#moves to next byte
-#Increases length by 1
-#If the length (t1) is not equal to t3, jump to invalid
-#guess in s0
-#answer in s1
-# branch after looping 5 letters
-#address of guess[i]
-#loads byte of guess[i] to $t2
-# address of answer[i]
-#loads byte of guess[i] to $t3
-#Different number, input a .
-#moves to next byte
-#jesston so i kind off forgor that u havd to do the direct comparisons for the letters, i kind of made it as a bseline. Read up on lb (load bytes) and yea go from there.
-#Heres a summary tho:
-# So far, . is incorrect and | is exact. We need some indicator of it being a correct byte in the wrong place
-# lb $t2, 0($t1)  = load byte: copy the one byte whose address is in $t1 into $t2
-# address of letter i = start of word + i  (add $t1, $s0, $t0)
-# sb = store byte, the reverse: write a register's byte into memory
-# NOTE: The current version uses G/Y/- and returns to Spencer's game loop.
-
-# UI CHANGE: Clarify lowercase requirement in prompt
+# ANIKET: GUESS INPUT
 prompt: .asciiz "Enter a five-letter word (lowercase only): \n" # store text for prompt
 
 error: .asciiz "Invalid. Must be exactly five letters. \n" # store text for error
 
-# INTEGRATION CHANGE:
-# Increased input buffer from 8 to 32 bytes
 guess: .space 32 # reserve 32 bytes for user-entered guess
 
+# JESSTON: FEEDBACK DATA
 
-# PART 4 - JESSTON: FEEDBACK DATA
+feedbackText: .asciiz "Guess Result: "
 
-# INTEGRATION CHANGE:
-# Changed .ascii to .asciiz
-feedbackText: .asciiz "Guess Result: " # store text for feedbackText
-
-feedbackStr: .space 6 # reserve six bytes for five syymbols plus a null terminator
+feedbackStr: .space 6 # reserve six bytes for five symbols plus a null terminator
 usedSlots: .space 5 # reserve five bytes to track already matched secret letters
 feedbackNewline: .asciiz "\n" # store null-terminated text for feedbackNewline
 
+# SPENCER: MAIN UI AND GAME FLOW
 
-# ==================================================
-# PART 1 - SPENCER: MAIN UI AND GAME FLOW
-#
-# Original menu, game loop, win/loss, replay kept.
-# Removed temporary stub procedures.
-# ==================================================
+.text 
 
-.text # begin executeable instructions segment
-.globl main # expose main as program entry point
-
-main: # program starts here
+main: 
     # display welcome screen
-    li $v0, 4 # select print-string syscall
-    la $a0, welcome # put the address of welcome in print-string argument
-    syscall # run print-string syscall using $a0
+    li $v0, 4 
+    la $a0, welcome 
+    syscall 
 
 main_menu: # display options and read a selection
     # display main menu
-    li $v0, 4 # select print-string syscall
-    la $a0, menuText # put the address of menuText in print-string argument
-    syscall # run the print string syscall using $a0
+    li $v0, 4 
+    la $a0, menuText 
+    syscall
 
     # read menu choice
-    li $v0, 5 # select read-integer syscall
-    syscall # read integer from input, result in $v0
+    li $v0, 5 
+    syscall 
 
-    beq $v0, 1, start_game # branch when compared values are equal
-    beq $v0, 2, show_instructions # branch when compared values are equal
-    beq $v0, 3, exit # branch when compared values are equal
+    # branch depending on what choice the user picked
+    beq $v0, 1, start_game 
+    beq $v0, 2, show_instructions 
+    beq $v0, 3, exit 
 
     # invalid menu choice
-    li $v0, 4 # select print-string syscall
-    la $a0, invalidMenu # put the address of invalidMenu in the print-string argument
-    syscall # run the print-string syscall using $a0
-    j main_menu # jump directly to main_menu
+    li $v0, 4 
+    la $a0, invalidMenu 
+    syscall 
+    j main_menu 
 
 show_instructions: # print rules, return to menu
-    li $v0, 4 # select print-string syscall
-    la $a0, instructions # put address of instructions into print-string argument
-    syscall # run print-string syscall via $a0
-    j main_menu # jump directly to main_menu
+    li $v0, 4 
+    la $a0, instructions 
+    syscall 
+    j main_menu 
 
 start_game: # begin/restart new Wordle game
-    li $v0, 4 # print-string syscall
-    la $a0, startText # put address of startText in print-string argument
-    syscall # run print-string syscall via $a0
+    li $v0, 4 
+    la $a0, startText 
+    syscall 
 
-    # UI CHANGE: Display feedback guide
+    # Display feedback guide
     li $v0, 4
     la $a0, feedbackGuide
-    syscall # run print-string syscall via $a0
+    syscall 
 
-    # FELIX: Select random secret word
-    jal select_word # call procedure select_word, saves return address in $ra
+    # Select random secret word
+    jal select_word 
 
-    # SPENCER: Reset attempt counter
-    li $s0, 0 # reset valid-attempt counter to zero
+    # Reset attempt counter
+    li $s0, 0 
 
-game_loop: # run one guess attempty while attempts remain
+game_loop: # run one guess attempt while attempts remain
     # check six-attempt limit
-    li $t0, 6 #set max allowed guesses
-    bge $s0, $t0, game_lost # branch when first value is >= to second value
+    li $t0, 6 # set max allowed guesses
+    bge $s0, $t0, game_lost 
 
     # print attempt number
-    li $v0, 4 # select print-string syscall
-    la $a0, attemptText # put address of attemptText in print-string argument
-    syscall # run print-string syscall via $a0
+    li $v0, 4 
+    la $a0, attemptText 
+    syscall 
 
-    li $v0, 1 # print-integer syscall
+    li $v0, 1 
     addiu $a0, $s0, 1 # display one-based attempt # instead of zero-based counter
-    syscall # run print-string syscall via $a0
+    syscall 
 
-    li $v0, 4 # print-string syscall
-    la $a0, ofSix # put address of ofSix in print-string argument
-    syscall # run print-string syscall via $a0
+    li $v0, 4 
+    la $a0, ofSix 
+    syscall 
 
-    # ANIKET: Get valid five-letter guess
-    jal get_guess # call procedure get_guess, save return address in $ra
+    # Get valid five-letter guess
+    jal get_guess 
 
-    # JESSTON: Compare and display feedback
-    jal check_guess # call procedure check_guess, save return address in $ra
+    # Compare and display feedback
+    jal check_guess
 
-    # SPENCER: Save result
+    # Save result
     move $s1, $v0 # save whether the guess won before changing $v0
 
     # Count valid attempt
     addiu $s0, $s0, 1 # increase attempts after valid guess was checked
 
     # Check win condition
-    bne $s1, $zero, game_won # branch if compared values differ
+    bne $s1, $zero, game_won 
 
     # Continue game
-    j game_loop # jump to game_loop
+    j game_loop 
 
 game_won: # handle success and offer replay
-    li $v0, 4 # print-string syscall
-    la $a0, winText # adress of winText in print0-string arg
-    syscall # print-string syscall via $a0
-    j replay_prompt # jump to replay_prompt
+    li $v0, 4 
+    la $a0, winText 
+    syscall 
+    j replay_prompt 
 
 game_lost: # handle loss, display answer, offer replay
     li $v0, 4 
@@ -397,13 +369,13 @@ exit: # terminate program
 
 # FELIX: DICTIONARY AND WORD SELECTION
 
-#Generate random number from 0 through 4
+#Select a random word to use as the answer
 select_word: 
-    # Random number from 0 to 4
-    li $v0, 42 # bounded random-integer syscall
-    li $a0, 0 # set first syscall or procedure argument
-    li $a1, 5 # set second argument (string Length/random upper bound)
-    syscall # generate random index into dictionary
+    # Random number from 0 to 24
+    li $v0, 42 
+    li $a0, 0 
+    li $a1, 25 
+    syscall 
 
     # Convert index to byte offset; convert word number into byte offset
     sll $t0, $a0, 2 # multiply word index by four to obtain byte offset
@@ -451,9 +423,6 @@ count_guess: # count input bytes until newline or null terminator
     addi $t1, $t1, 1 # increase counted input length by one
     j count_guess 
 
-#Original check_guess label renamed to check_length for integration
-# when enter is typed, finish counting
-#t3 is five, the supposed length of input
 check_length:
     # must contain exactly five characters
     li  $t3, 5
